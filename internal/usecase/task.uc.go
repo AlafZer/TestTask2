@@ -10,24 +10,16 @@ import (
 )
 
 type TaskRepository interface {
-	CreateTask(
-		ctx context.Context,
-		tkc domain.TaskToCreate,
-	) (domain.Task, error)
+	CreateTask(ctx context.Context, tkc domain.TaskToCreate) (int32, error)
 
-	UpdateTask(
-		ctx context.Context,
-		ta domain.TaskPatch,
-		taskID int32,
-		userID int32,
-	) (domain.Task, error)
+	UpdateTask(ctx context.Context, ta domain.TaskPatch, taskID, userID int32) error
 
 	GetTasksWithPagination(
 		ctx context.Context,
 		pag domain.GetTasksPaginate,
 	) ([]*domain.Task, error)
 
-	CreateComment(ctx context.Context, c domain.Comment) (domain.Comment, error)
+	CreateComment(ctx context.Context, c domain.Comment) error
 
 	GetComments(
 		ctx context.Context,
@@ -62,23 +54,30 @@ func NewTaskUC(taskRepo TaskRepository, teamRepo TeamRepo, cache TaskCacheReposi
 	return &TaskUC{taskRepo: taskRepo, teamRepo: teamRepo, cache: cache}
 }
 
-func (uc *TaskUC) CreateTask(ctx context.Context, t domain.TaskToCreate) (domain.Task, error) {
+func (uc *TaskUC) CreateTask(ctx context.Context, t domain.TaskToCreate) error {
 	log := pkglog.GetLoggerFromContext(ctx)
 
 	ok, err := uc.teamRepo.CheckUserAndAssigneeAreTeammates(ctx, t.CreatedBy, t.AssigneeID, t.TeamID)
 	if err != nil {
 		log.Error("An error occurred while creating the team",
 			logging.ErrAttr(err))
-		return domain.Task{}, errors.New("something went wrong while checking permissions")
+		return errors.New("something went wrong while checking permissions")
 	} else if !ok {
-		return domain.Task{}, errors.New("you or assignee aren't a member")
+		return errors.New("you or assignee aren't a member")
 	}
 
-	task, err := uc.taskRepo.CreateTask(ctx, t)
+	id, err := uc.taskRepo.CreateTask(ctx, t)
 	if err != nil {
 		log.Error("An error occurred while creating the task",
 			logging.ErrAttr(err))
-		return domain.Task{}, errors.New("something went wrong while creating the task")
+		return errors.New("something went wrong while creating the task")
+	}
+
+	task, err := uc.taskRepo.GetTaskByID(ctx, id)
+	if err != nil {
+		log.Error("An error occurred during getting the task",
+			logging.Int32Attr("taskID", id),
+			logging.ErrAttr(err))
 	}
 
 	err = uc.cache.Delete(ctx, task.AssigneeID, task.TeamID)
@@ -87,13 +86,17 @@ func (uc *TaskUC) CreateTask(ctx context.Context, t domain.TaskToCreate) (domain
 			logging.ErrAttr(err))
 	}
 
-	return task, nil
+	return nil
 }
 
 func (uc *TaskUC) GetTasks(ctx context.Context, pag domain.GetTasksPaginate) ([]*domain.TaskWithComments, error) {
 	log := pkglog.GetLoggerFromContext(ctx)
 
-	page := ctx.Value("p").(int32)
+	page := int32(1)
+	p, ok := ctx.Value("p").(int32)
+	if ok {
+		page = p
+	}
 
 	var assID int32
 	var teamID int32
@@ -143,23 +146,30 @@ func (uc *TaskUC) GetTasks(ctx context.Context, pag domain.GetTasksPaginate) ([]
 	return tasks, nil
 }
 
-func (uc *TaskUC) UpdateTask(ctx context.Context, t domain.TaskPatch, taskID, userID int32) (domain.Task, error) {
+func (uc *TaskUC) UpdateTask(ctx context.Context, t domain.TaskPatch, taskID, userID int32) error {
 	log := pkglog.GetLoggerFromContext(ctx)
 
 	ok, err := uc.taskRepo.IsAssigneeOrCreator(ctx, userID, taskID)
 	if err != nil {
 		log.Error("Something went wrong during checking the permissions",
 			logging.ErrAttr(err))
-		return domain.Task{}, errors.New("something went wrong, try again")
+		return errors.New("something went wrong, try again")
 	} else if !ok {
-		return domain.Task{}, errors.New("you aren't an assignee or a creator of the task")
+		return errors.New("you aren't an assignee or a creator of the task")
 	}
 
-	task, err := uc.taskRepo.UpdateTask(ctx, t, taskID, userID)
+	err = uc.taskRepo.UpdateTask(ctx, t, taskID, userID)
 	if err != nil {
 		log.Error("Something went wrong during updating the task",
 			logging.ErrAttr(err))
-		return domain.Task{}, errors.New("something went wrong, try again")
+		return errors.New("something went wrong, try again")
+	}
+
+	task, err := uc.taskRepo.GetTaskByID(ctx, taskID)
+	if err != nil {
+		log.Error("An error occurred during getting the task",
+			logging.Int32Attr("taskID", taskID),
+			logging.ErrAttr(err))
 	}
 
 	err = uc.cache.Delete(ctx, task.AssigneeID, task.TeamID)
@@ -168,33 +178,33 @@ func (uc *TaskUC) UpdateTask(ctx context.Context, t domain.TaskPatch, taskID, us
 			logging.ErrAttr(err))
 	}
 
-	return task, nil
+	return nil
 }
 
-func (uc *TaskUC) CreateComment(ctx context.Context, comm domain.Comment) (domain.Comment, error) {
+func (uc *TaskUC) CreateComment(ctx context.Context, comm domain.Comment) error {
 	log := pkglog.GetLoggerFromContext(ctx)
 
 	ok, err := uc.taskRepo.IsAssigneeOrCreator(ctx, comm.UserID, comm.TaskID)
 	if err != nil {
 		log.Error("Something went wrong during checking the permissions",
 			logging.ErrAttr(err))
-		return domain.Comment{}, errors.New("something went wrong, try again")
+		return errors.New("something went wrong, try again")
 	} else if !ok {
-		return domain.Comment{}, errors.New("you aren't an assignee or a creator of the task in order to create the comment")
+		return errors.New("you aren't an assignee or a creator of the task in order to create the comment")
 	}
 
-	comment, err := uc.taskRepo.CreateComment(ctx, comm)
+	err = uc.taskRepo.CreateComment(ctx, comm)
 	if err != nil {
 		log.Error("Something went wrong during creating the comment",
 			logging.ErrAttr(err))
-		return domain.Comment{}, errors.New("something went wrong, try again")
+		return errors.New("something went wrong, try again")
 	}
 
-	task, err := uc.taskRepo.GetTaskByID(ctx, comment.TaskID)
+	task, err := uc.taskRepo.GetTaskByID(ctx, comm.TaskID)
 	if err != nil {
 		log.Error("Something went wrong during getting the task",
 			logging.ErrAttr(err))
-		return comment, nil
+		return nil
 	}
 
 	err = uc.cache.DeleteByTeamID(ctx, task.TeamID)
@@ -203,7 +213,7 @@ func (uc *TaskUC) CreateComment(ctx context.Context, comm domain.Comment) (domai
 			logging.ErrAttr(err))
 	}
 
-	return comment, nil
+	return nil
 }
 
 func (uc *TaskUC) GetHistory(ctx context.Context, taskID int32) ([]*domain.TaskEvent, error) {

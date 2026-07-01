@@ -49,10 +49,9 @@ type InviteUserRequest struct {
 type CreateTaskRequest struct {
 	Name       string `json:"name" validate:"min=1,max=64,required"`
 	Descr      string `json:"descr" validate:"required"`
-	CreatedBy  int32  `json:"created_by" validate:"required"`
 	TeamID     int32  `json:"team_id" validate:"required"`
 	AssigneeID int32  `json:"assignee_id" validate:"required"`
-	Status     string `json:"status" validate:"required"`
+	Status     string `json:"status" validate:"required,oneof=TODO DONE CANCELLED IN_PROGRESS"`
 }
 
 type TaskResponse struct {

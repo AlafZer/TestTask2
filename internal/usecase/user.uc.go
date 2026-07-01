@@ -10,7 +10,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
-	"strconv"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -65,7 +64,13 @@ func NewUserUC(userRepo UserRepository, refreshRepo RefreshRepository) *UserUC {
 func (uc *UserUC) RegisterUser(ctx context.Context, usr domain.UserToCreate) error {
 	log := pkglog.GetLoggerFromContext(ctx)
 
-	err := uc.userRepo.CreateUser(ctx, usr)
+	pwd, err := bcrypt.GenerateFromPassword([]byte(usr.Password), 10)
+	if err != nil {
+		return errors.New("failed to register, try again")
+	}
+	usr.Password = string(pwd)
+
+	err = uc.userRepo.CreateUser(ctx, usr)
 	if err != nil {
 		log.Error("An error occurred while register the user",
 			logging.ErrAttr(err))
@@ -173,15 +178,12 @@ func (uc *UserUC) generateAccessToken(userID int32, email string) (string, error
 		UserID: userID,
 		Email:  email,
 		RegisteredClaims: jwt.RegisteredClaims{
-			Subject:   strconv.FormatInt(int64(userID), 10),
-			IssuedAt:  jwt.NewNumericDate(now),
-			NotBefore: jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(config.CfgHolder.Get().JWT.AccessTTL)),
 		},
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	secret := config.CfgHolder.Get().JWT.Secret
+	secret := []byte(config.CfgHolder.Get().JWT.Secret)
 
 	return token.SignedString(secret)
 }

@@ -1,0 +1,12 @@
+name: "test-service"
+is_prod: false
+jwt:
+  secret: "xs_~oe/)I|;D1n%Bb-mc({`%ZzzTh30y"
+  access_ttl: "60m"
+my_sql:
+  dsn: "alfa:12345678@tcp(my-sql:3306)/db?parseTime=true"
+  limit: 100
+redis:
+  host: "redis:6379"
+  password: "12345678"
+  DB: 0

@@ -6,12 +6,15 @@ COPY ./go.mod ./go.sum ./
 RUN go mod download
 
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -o /app/vkbot "./cmd"
+RUN CGO_ENABLED=0 GOOS=linux go build -o /app/test-service "./cmd"
 
 FROM alpine:latest
 
 WORKDIR /app
 
-COPY --from=builder app/vkbot .
+RUN apk add --no-cache curl
 
-CMD ["./vkbot"]
+COPY --from=builder /app/test-service /app/test-service
+COPY config.yaml /app/config.yaml
+
+CMD ["/app/test-service"]

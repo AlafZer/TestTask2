@@ -7,10 +7,18 @@ package sqlc
 
 import (
 	"context"
+	"database/sql"
 )
 
-const createTeam = `-- name: CreateTeam :one
-INSERT INTO teams (name, created_by) VALUES ($1, $2) RETURNING id, name, created_by, created_at
+const createTeam = `-- name: CreateTeam :execresult
+INSERT INTO teams (
+    name,
+    created_by
+)
+VALUES (
+    ?,
+    ?
+)
 `
 
 type CreateTeamParams struct {
@@ -18,31 +26,26 @@ type CreateTeamParams struct {
 	CreatedBy int32  `db:"created_by" json:"created_by"`
 }
 
-func (q *Queries) CreateTeam(ctx context.Context, arg CreateTeamParams) (Team, error) {
-	row := q.db.QueryRowContext(ctx, createTeam, arg.Name, arg.CreatedBy)
-	var i Team
-	err := row.Scan(
-		&i.ID,
-		&i.Name,
-		&i.CreatedBy,
-		&i.CreatedAt,
-	)
-	return i, err
+func (q *Queries) CreateTeam(ctx context.Context, arg CreateTeamParams) (sql.Result, error) {
+	return q.db.ExecContext(ctx, createTeam, arg.Name, arg.CreatedBy)
 }
 
 const isAdmin = `-- name: IsAdmin :one
 SELECT EXISTS (
-    SELECT id, name, created_by, created_at FROM teams WHERE created_by = $1 AND id = $2
+    SELECT 1
+    FROM teams
+    WHERE created_by = ?
+      AND id = ?
 )
 `
 
 type IsAdminParams struct {
-	CreatedBy int32 `db:"created_by" json:"created_by"`
-	ID        int32 `db:"id" json:"id"`
+	UserID int32 `db:"user_id" json:"user_id"`
+	TeamID int32 `db:"team_id" json:"team_id"`
 }
 
 func (q *Queries) IsAdmin(ctx context.Context, arg IsAdminParams) (bool, error) {
-	row := q.db.QueryRowContext(ctx, isAdmin, arg.CreatedBy, arg.ID)
+	row := q.db.QueryRowContext(ctx, isAdmin, arg.UserID, arg.TeamID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"log/slog"
 	"sync/atomic"
 	"time"
@@ -56,22 +57,21 @@ type MySQLConfig struct {
 
 var CfgHolder *ConfigHolder
 
-func LoadConfig(path string) {
-	var Config AppConfig
+func LoadConfig(path string) error {
+	var cfg AppConfig
 
-	err := cleanenv.ReadConfig(path, &Config)
-	if err != nil {
-		desc, err := cleanenv.GetDescription(Config, nil)
-		if err != nil {
-			slog.Error("An error occurred", logging.ErrAttr(err))
-			panic(err)
-		}
+	CfgHolder = &ConfigHolder{}
 
-		slog.Error("Failed to read the config file",
+	if err := cleanenv.ReadConfig(path, &cfg); err != nil {
+		slog.Error("failed to read config file",
 			logging.ErrAttr(err),
-			slog.String("Description", desc))
-		panic(err)
+			slog.String("path", path),
+		)
+
+		return fmt.Errorf("failed to read config file %q: %w", path, err)
 	}
 
-	CfgHolder.Store(&Config)
+	CfgHolder.Store(&cfg)
+
+	return nil
 }

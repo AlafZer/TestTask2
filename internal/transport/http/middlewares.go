@@ -45,7 +45,7 @@ func (srv *Server) paginator(next http.Handler) http.Handler {
 		}
 
 		page, err := strconv.Atoi(tmp)
-		if err != nil {
+		if err != nil || page < 1 {
 			srv.sendErr(w, log, err, "Invalid page param")
 			return
 		}
@@ -68,11 +68,13 @@ func (srv *Server) jwtValidation(next http.Handler) http.Handler {
 			return
 		}
 
-		token, err := jwt.ParseWithClaims(t, &CustomClaims{}, func(token *jwt.Token) (any, error) {
+		claims := &CustomClaims{}
+
+		token, err := jwt.ParseWithClaims(t, claims, func(token *jwt.Token) (any, error) {
 			if token.Method.Alg() != jwt.SigningMethodHS256.Alg() {
 				return nil, ErrInvalidEncryptionAlgorithm
 			}
-			return config.CfgHolder.Get().JWT.Secret, nil
+			return []byte(config.CfgHolder.Get().JWT.Secret), nil
 		},
 			jwt.WithExpirationRequired(),
 			jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
@@ -90,9 +92,7 @@ func (srv *Server) jwtValidation(next http.Handler) http.Handler {
 			return
 		}
 
-		claims, ok := token.Claims.(CustomClaims)
-
-		if !ok || !token.Valid {
+		if !token.Valid {
 			log.Error("Invalid Token",
 				logging.ErrAttr(ErrInvalidToken))
 

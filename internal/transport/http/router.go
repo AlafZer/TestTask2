@@ -34,7 +34,7 @@ func (srv *Server) router() http.Handler {
 
 			r.Post("/{id}/comments", srv.createComment)
 
-			r.Get("{id}/history", srv.getHistory)
+			r.Get("/{id}/history", srv.getHistory)
 		})
 	})
 

@@ -10,15 +10,15 @@ import (
 )
 
 type TaskUC interface {
-	CreateTask(ctx context.Context, task domain.TaskToCreate) (domain.Task, error)
+	CreateTask(ctx context.Context, task domain.TaskToCreate) error
 	GetTasks(ctx context.Context, pag domain.GetTasksPaginate) ([]*domain.TaskWithComments, error)
-	UpdateTask(ctx context.Context, task domain.TaskPatch, taskID, userID int32) (domain.Task, error)
-	CreateComment(ctx context.Context, comment domain.Comment) (domain.Comment, error)
+	UpdateTask(ctx context.Context, task domain.TaskPatch, taskID, userID int32) error
+	CreateComment(ctx context.Context, comment domain.Comment) error
 	GetHistory(ctx context.Context, taskID int32) ([]*domain.TaskEvent, error)
 }
 
 type TeamUC interface {
-	CreateTeam(ctx context.Context, team domain.Team) (domain.Team, error)
+	CreateTeam(ctx context.Context, team domain.Team) error
 	GetTeamsByUserID(ctx context.Context, userID int32) ([]*domain.Team, error)
 	InviteUser(ctx context.Context, userID, teamID, adminID int32) error
 }

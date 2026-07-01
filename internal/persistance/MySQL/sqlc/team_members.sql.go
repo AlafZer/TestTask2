@@ -11,10 +11,17 @@ import (
 )
 
 const checkUserAndAssigneeAreTeammates = `-- name: CheckUserAndAssigneeAreTeammates :one
-WITH CTE_teammates AS (
-    SELECT user_id FROM team_members WHERE team_id = $1 AND user_id IN ($2, $3)
+WITH cte_teammates AS (
+    SELECT user_id
+    FROM team_members
+    WHERE team_id = ?
+      AND user_id IN (
+          ?,
+          ?
+      )
 )
-SELECT COUNT(*) FROM CTE_teammates
+SELECT COUNT(DISTINCT user_id) = 2
+FROM cte_teammates
 `
 
 type CheckUserAndAssigneeAreTeammatesParams struct {
@@ -23,22 +30,31 @@ type CheckUserAndAssigneeAreTeammatesParams struct {
 	UserID2 int32 `db:"user_id_2" json:"user_id_2"`
 }
 
-func (q *Queries) CheckUserAndAssigneeAreTeammates(ctx context.Context, arg CheckUserAndAssigneeAreTeammatesParams) (int64, error) {
+func (q *Queries) CheckUserAndAssigneeAreTeammates(ctx context.Context, arg CheckUserAndAssigneeAreTeammatesParams) (bool, error) {
 	row := q.db.QueryRowContext(ctx, checkUserAndAssigneeAreTeammates, arg.TeamID, arg.UserID1, arg.UserID2)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const getAllTeamsByUserID = `-- name: GetAllTeamsByUserID :many
-SELECT tm.team_id team_id, t.name name, t.created_by created_by, t.created_at created_at FROM team_members tm
-    LEFT JOIN teams t ON t.id = tm.team_id WHERE tm.user_id = $3 LIMIT $1 OFFSET $2
+SELECT
+    tm.team_id AS team_id,
+    t.name AS name,
+    t.created_by AS created_by,
+    t.created_at AS created_at
+FROM team_members AS tm
+LEFT JOIN teams AS t
+    ON t.id = tm.team_id
+WHERE tm.user_id = ?
+LIMIT ?
+OFFSET ?
 `
 
 type GetAllTeamsByUserIDParams struct {
+	UserID int32 `db:"user_id" json:"user_id"`
 	Limit  int32 `db:"limit" json:"limit"`
 	Offset int32 `db:"offset" json:"offset"`
-	UserID int32 `db:"user_id" json:"user_id"`
 }
 
 type GetAllTeamsByUserIDRow struct {
@@ -49,7 +65,7 @@ type GetAllTeamsByUserIDRow struct {
 }
 
 func (q *Queries) GetAllTeamsByUserID(ctx context.Context, arg GetAllTeamsByUserIDParams) ([]GetAllTeamsByUserIDRow, error) {
-	rows, err := q.db.QueryContext(ctx, getAllTeamsByUserID, arg.Limit, arg.Offset, arg.UserID)
+	rows, err := q.db.QueryContext(ctx, getAllTeamsByUserID, arg.UserID, arg.Limit, arg.Offset)
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +93,14 @@ func (q *Queries) GetAllTeamsByUserID(ctx context.Context, arg GetAllTeamsByUser
 }
 
 const inviteTheUser = `-- name: InviteTheUser :exec
-INSERT INTO team_members (user_id, team_id) VALUES ($1, $2)
+INSERT INTO team_members (
+    user_id,
+    team_id
+)
+VALUES (
+    ?,
+    ?
+)
 `
 
 type InviteTheUserParams struct {
@@ -92,7 +115,10 @@ func (q *Queries) InviteTheUser(ctx context.Context, arg InviteTheUserParams) er
 
 const isMember = `-- name: IsMember :one
 SELECT EXISTS (
-    SELECT user_id, team_id FROM team_members WHERE user_id = $1 AND team_id = $2
+    SELECT 1
+    FROM team_members
+    WHERE user_id = ?
+      AND team_id = ?
 )
 `
 

@@ -10,8 +10,21 @@ import (
 	"database/sql"
 )
 
-const createTask = `-- name: CreateTask :one
-INSERT INTO tasks (name, descr, assignee_id, team_id, created_by) VALUES ($1, $2, $3, $4, $5) RETURNING id, name, descr, assignee_id, team_id, created_by, status, created_at, updated_at
+const createTask = `-- name: CreateTask :execresult
+INSERT INTO tasks (
+    name,
+    descr,
+    assignee_id,
+    team_id,
+    created_by
+)
+VALUES (
+    ?,
+    ?,
+    ?,
+    ?,
+    ?
+)
 `
 
 type CreateTaskParams struct {
@@ -22,39 +35,28 @@ type CreateTaskParams struct {
 	CreatedBy  int32  `db:"created_by" json:"created_by"`
 }
 
-func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (Task, error) {
-	row := q.db.QueryRowContext(ctx, createTask,
+func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (sql.Result, error) {
+	return q.db.ExecContext(ctx, createTask,
 		arg.Name,
 		arg.Descr,
 		arg.AssigneeID,
 		arg.TeamID,
 		arg.CreatedBy,
 	)
-	var i Task
-	err := row.Scan(
-		&i.ID,
-		&i.Name,
-		&i.Descr,
-		&i.AssigneeID,
-		&i.TeamID,
-		&i.CreatedBy,
-		&i.Status,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
 }
 
 const getTaskByID = `-- name: GetTaskByID :one
-SELECT id, name, descr, assignee_id, team_id, created_by, status, created_at, updated_at FROM tasks WHERE id = $1
+SELECT id, name, descr, assignee_id, team_id, created_by, status, created_at, updated_at
+FROM tasks
+WHERE id = ?
 `
 
 type GetTaskByIDParams struct {
-	ID int32 `db:"id" json:"id"`
+	TaskID int32 `db:"task_id" json:"task_id"`
 }
 
 func (q *Queries) GetTaskByID(ctx context.Context, arg GetTaskByIDParams) (Task, error) {
-	row := q.db.QueryRowContext(ctx, getTaskByID, arg.ID)
+	row := q.db.QueryRowContext(ctx, getTaskByID, arg.TaskID)
 	var i Task
 	err := row.Scan(
 		&i.ID,
@@ -74,27 +76,32 @@ const getTasks = `-- name: GetTasks :many
 SELECT id, name, descr, assignee_id, team_id, created_by, status, created_at, updated_at
 FROM tasks
 WHERE
-    ($3 IS NULL OR team_id = $3)
-  AND ($4 IS NULL OR status = $4)
-  AND ($5 IS NULL OR assignee_id = $5)
-ORDER BY id ASC LIMIT $1 OFFSET $2
+    (? IS NULL OR team_id = ?)
+    AND (? IS NULL OR status = ?)
+    AND (? IS NULL OR assignee_id = ?)
+ORDER BY id ASC
+LIMIT ?
+OFFSET ?
 `
 
 type GetTasksParams struct {
-	Limit      int32       `db:"limit" json:"limit"`
-	Offset     int32       `db:"offset" json:"offset"`
-	TeamID     interface{} `db:"team_id" json:"team_id"`
-	Status     interface{} `db:"status" json:"status"`
-	AssigneeID interface{} `db:"assignee_id" json:"assignee_id"`
+	TeamID     sql.NullInt32  `db:"team_id" json:"team_id"`
+	Status     sql.NullString `db:"status" json:"status"`
+	AssigneeID sql.NullInt32  `db:"assignee_id" json:"assignee_id"`
+	Limit      int32          `db:"limit" json:"limit"`
+	Offset     int32          `db:"offset" json:"offset"`
 }
 
 func (q *Queries) GetTasks(ctx context.Context, arg GetTasksParams) ([]Task, error) {
 	rows, err := q.db.QueryContext(ctx, getTasks,
-		arg.Limit,
-		arg.Offset,
+		arg.TeamID,
 		arg.TeamID,
 		arg.Status,
+		arg.Status,
 		arg.AssigneeID,
+		arg.AssigneeID,
+		arg.Limit,
+		arg.Offset,
 	)
 	if err != nil {
 		return nil, err
@@ -129,58 +136,60 @@ func (q *Queries) GetTasks(ctx context.Context, arg GetTasksParams) ([]Task, err
 
 const isAssigneeOrCreator = `-- name: IsAssigneeOrCreator :one
 SELECT EXISTS (
-    SELECT id, name, descr, assignee_id, team_id, created_by, status, created_at, updated_at FROM tasks WHERE id = $1 AND ($2 = assignee_id OR $2 = created_by)
+    SELECT 1
+    FROM tasks
+    WHERE id = ?
+      AND (
+          ? = assignee_id
+          OR ? = created_by
+      )
 )
 `
 
 type IsAssigneeOrCreatorParams struct {
-	ID     int32 `db:"id" json:"id"`
+	TaskID int32 `db:"task_id" json:"task_id"`
 	UserID int32 `db:"user_id" json:"user_id"`
 }
 
 func (q *Queries) IsAssigneeOrCreator(ctx context.Context, arg IsAssigneeOrCreatorParams) (bool, error) {
-	row := q.db.QueryRowContext(ctx, isAssigneeOrCreator, arg.ID, arg.UserID)
+	row := q.db.QueryRowContext(ctx, isAssigneeOrCreator, arg.TaskID, arg.UserID, arg.UserID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
 }
 
-const updateTask = `-- name: UpdateTask :one
+const updateTask = `-- name: UpdateTask :exec
 UPDATE tasks
 SET
-    name = COALESCE($1, name),
-    descr = COALESCE($2, descr),
-    status = COALESCE($3, status)
-WHERE id = $4 AND (created_by = $5 OR assignee_id = $5) RETURNING id, name, descr, assignee_id, team_id, created_by, status, created_at, updated_at
+    name = COALESCE(?, name),
+    descr = COALESCE(?, descr),
+    team_id = COALESCE(?, team_id),
+    status = COALESCE(?, status)
+WHERE id = ?
+  AND (
+      created_by = ?
+      OR assignee_id = ?
+  )
 `
 
 type UpdateTaskParams struct {
 	Name   sql.NullString `db:"name" json:"name"`
 	Descr  sql.NullString `db:"descr" json:"descr"`
+	TeamID sql.NullInt32  `db:"team_id" json:"team_id"`
 	Status sql.NullString `db:"status" json:"status"`
 	TaskID int32          `db:"task_id" json:"task_id"`
 	UserID int32          `db:"user_id" json:"user_id"`
 }
 
-func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (Task, error) {
-	row := q.db.QueryRowContext(ctx, updateTask,
+func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) error {
+	_, err := q.db.ExecContext(ctx, updateTask,
 		arg.Name,
 		arg.Descr,
+		arg.TeamID,
 		arg.Status,
 		arg.TaskID,
 		arg.UserID,
+		arg.UserID,
 	)
-	var i Task
-	err := row.Scan(
-		&i.ID,
-		&i.Name,
-		&i.Descr,
-		&i.AssigneeID,
-		&i.TeamID,
-		&i.CreatedBy,
-		&i.Status,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
+	return err
 }

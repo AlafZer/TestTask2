@@ -9,8 +9,17 @@ import (
 	"context"
 )
 
-const createComment = `-- name: CreateComment :one
-INSERT INTO task_comments (task_id, user_id, comment) VALUES ($1, $2, $3) RETURNING id, task_id, user_id, comment, created_at
+const createComment = `-- name: CreateComment :exec
+INSERT INTO task_comments (
+    task_id,
+    user_id,
+    comment
+)
+VALUES (
+    ?,
+    ?,
+    ?
+)
 `
 
 type CreateCommentParams struct {
@@ -19,21 +28,16 @@ type CreateCommentParams struct {
 	Comment string `db:"comment" json:"comment"`
 }
 
-func (q *Queries) CreateComment(ctx context.Context, arg CreateCommentParams) (TaskComment, error) {
-	row := q.db.QueryRowContext(ctx, createComment, arg.TaskID, arg.UserID, arg.Comment)
-	var i TaskComment
-	err := row.Scan(
-		&i.ID,
-		&i.TaskID,
-		&i.UserID,
-		&i.Comment,
-		&i.CreatedAt,
-	)
-	return i, err
+func (q *Queries) CreateComment(ctx context.Context, arg CreateCommentParams) error {
+	_, err := q.db.ExecContext(ctx, createComment, arg.TaskID, arg.UserID, arg.Comment)
+	return err
 }
 
 const getCommentsByID = `-- name: GetCommentsByID :many
-SELECT id, task_id, user_id, comment, created_at FROM task_comments WHERE task_id = $1 ORDER BY id DESC
+SELECT id, task_id, user_id, comment, created_at
+FROM task_comments
+WHERE task_id = ?
+ORDER BY id DESC
 `
 
 type GetCommentsByIDParams struct {

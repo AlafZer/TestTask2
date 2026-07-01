@@ -10,10 +10,7 @@ import (
 )
 
 type TeamRepository interface {
-	CreateTeam(
-		ctx context.Context,
-		t domain.Team,
-	) (domain.Team, error)
+	CreateTeam(ctx context.Context, t domain.Team) error
 
 	InviteTheUser(
 		ctx context.Context,
@@ -41,17 +38,17 @@ func NewTeamUC(teamRepo TeamRepository) *TeamUC {
 	return &TeamUC{teamRepo: teamRepo}
 }
 
-func (uc *TeamUC) CreateTeam(ctx context.Context, t domain.Team) (domain.Team, error) {
+func (uc *TeamUC) CreateTeam(ctx context.Context, t domain.Team) error {
 	log := pkglog.GetLoggerFromContext(ctx)
 
-	team, err := uc.teamRepo.CreateTeam(ctx, t)
+	err := uc.teamRepo.CreateTeam(ctx, t)
 	if err != nil {
 		log.Error("An error occurred while creating the team",
 			logging.ErrAttr(err))
-		return domain.Team{}, errors.New("something went wrong while creating the team")
+		return errors.New("something went wrong while creating the team")
 	}
 
-	return team, nil
+	return nil
 }
 
 func (uc *TeamUC) GetTeamsByUserID(ctx context.Context, userID int32) ([]*domain.Team, error) {

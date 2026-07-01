@@ -1,0 +1,14 @@
+mysql/
+redis/
+data/
+
+.idea/
+.git/
+
+*.log
+*.tmp
+
+deployment/docker-compose.yml
+
+bin/
+dist/

@@ -4,9 +4,12 @@ import (
 	"TestTask2/internal/config"
 	"TestTask2/internal/domain"
 	"TestTask2/internal/persistance/MySQL/sqlc"
+	"TestTask2/pkg/pkglog"
 	"context"
 	"database/sql"
 	"errors"
+
+	"github.com/theartofdevel/logging"
 )
 
 type TeamRepo struct {
@@ -22,26 +25,30 @@ var (
 	ErrTeamsNotFound = errors.New("the user isn't subscribed on any team")
 )
 
-func (tmr *TeamRepo) CreateTeam(ctx context.Context, t domain.Team) (domain.Team, error) {
-	team, err := tmr.q.CreateTeam(ctx, sqlc.CreateTeamParams{
+func (tmr *TeamRepo) CreateTeam(ctx context.Context, t domain.Team) error {
+	log := pkglog.GetLoggerFromContext(ctx)
+	tmp, err := tmr.q.CreateTeam(ctx, sqlc.CreateTeamParams{
 		Name:      t.Name,
 		CreatedBy: t.CreatedBy,
 	})
 	if err != nil {
-		return domain.Team{}, err
+		return err
 	}
 
-	err = tmr.InviteTheUser(ctx, team.ID, t.CreatedBy)
+	tmpID, err := tmp.LastInsertId()
 	if err != nil {
-		return domain.Team{}, err
+		log.Error("something went wrong during extracting the last inserted ID",
+			logging.ErrAttr(err))
 	}
 
-	return domain.Team{
-		ID:        team.ID,
-		Name:      team.Name,
-		CreatedBy: team.CreatedBy,
-		CreatedAt: team.CreatedAt.Time,
-	}, nil
+	ID := int32(tmpID)
+
+	err = tmr.InviteTheUser(ctx, ID, t.CreatedBy)
+	if err != nil {
+		return err
+	}
+
+	return nil
 }
 
 func (tmr *TeamRepo) InviteTheUser(ctx context.Context, teamID, userID int32) error {
@@ -52,7 +59,11 @@ func (tmr *TeamRepo) InviteTheUser(ctx context.Context, teamID, userID int32) er
 }
 
 func (tmr *TeamRepo) GetAllTeamsByUserID(ctx context.Context, id int32) ([]*domain.Team, error) {
-	page := ctx.Value("p").(int32)
+	page := int32(1)
+	p, ok := ctx.Value("p").(int32)
+	if ok {
+		page = p
+	}
 	arr, err := tmr.q.GetAllTeamsByUserID(ctx, sqlc.GetAllTeamsByUserIDParams{
 		UserID: id,
 		Limit:  tmr.l,
@@ -82,8 +93,8 @@ func (tmr *TeamRepo) GetAllTeamsByUserID(ctx context.Context, id int32) ([]*doma
 
 func (tmr *TeamRepo) IsAdmin(ctx context.Context, teamID, userID int32) (bool, error) {
 	ok, err := tmr.q.IsAdmin(ctx, sqlc.IsAdminParams{
-		CreatedBy: userID,
-		ID:        teamID,
+		UserID: userID,
+		TeamID: teamID,
 	})
 	if err != nil {
 		return false, err
@@ -113,5 +124,5 @@ func (tmr *TeamRepo) CheckUserAndAssigneeAreTeammates(ctx context.Context, userI
 	if err != nil {
 		return false, err
 	}
-	return c == 2, nil
+	return c, nil
 }

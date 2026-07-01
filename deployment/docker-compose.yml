@@ -1,4 +1,74 @@
 version: '3'
 
 services:
-  
+  my-sql:
+    image: "mysql:oraclelinux9"
+    ports:
+      - "3306:3306"
+    volumes:
+      - "../mysql:/var/lib/mysql"
+    environment:
+      - MYSQL_ROOT_PASSWORD=my-secret-pwd
+      - MYSQL_DATABASE=db
+      - MYSQL_USER=alfa
+      - MYSQL_PASSWORD=12345678
+    deploy:
+      mode: replicated
+      replicas: 1
+    restart: always
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$${MYSQL_ROOT_PASSWORD}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: "redis:trixie"
+    ports:
+      - "6379:6379"
+    volumes:
+      - "../redis:/data"
+    command: ["redis-server", "--requirepass", "12345678"]
+    deploy:
+      mode: replicated
+      replicas: 1
+    restart: always
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    build:
+      context: "../"
+      dockerfile: "./deployment/migrator.dockerfile"
+    depends_on:
+      my-sql:
+        condition: service_healthy
+    environment:
+      - GOOSE_DRIVER=mysql
+      - GOOSE_DBSTRING=alfa:12345678@tcp(my-sql:3306)/db?parseTime=true&charset=utf8mb4&loc=Local
+      - GOOSE_MIGRATION_DIR=../migrations
+    restart: no
+
+  test-service:
+    build:
+      context: "../"
+      dockerfile: "./deployment/test.dockerfile"
+    ports:
+      - "8080:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      mode: replicated
+      replicas: 1
+    restart: always
+    env_file:
+      - ../config.yaml
+    healthcheck:
+      test: ["CMD", "curl", "http://localhost:8080/ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10

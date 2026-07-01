@@ -11,15 +11,26 @@ import (
 )
 
 const createEvent = `-- name: CreateEvent :exec
-INSERT INTO task_history (name,
-                           descr,
-                           assignee_id,
-                           team_id,
-                           updated_by,
-                           status,
-                           type,
-                           created_by)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO task_history (
+    name,
+    descr,
+    assignee_id,
+    team_id,
+    updated_by,
+    status,
+    type,
+    created_by
+)
+VALUES (
+    ?,
+    ?,
+    ?,
+    ?,
+    ?,
+    ?,
+    ?,
+    ?
+)
 `
 
 type CreateEventParams struct {
@@ -48,7 +59,12 @@ func (q *Queries) CreateEvent(ctx context.Context, arg CreateEventParams) error 
 }
 
 const getTaskHistoryByID = `-- name: GetTaskHistoryByID :many
-SELECT id, type, task_id, updated_by, created_by, assignee_id, team_id, name, descr, status, created_at FROM task_history th WHERE th.task_id = $1 ORDER BY id DESC LIMIT $2 OFFSET $3
+SELECT id, type, task_id, updated_by, created_by, assignee_id, team_id, name, descr, status, created_at
+FROM task_history AS th
+WHERE th.task_id = ?
+ORDER BY id DESC
+LIMIT ?
+OFFSET ?
 `
 
 type GetTaskHistoryByIDParams struct {

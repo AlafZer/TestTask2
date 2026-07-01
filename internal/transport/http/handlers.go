@@ -141,9 +141,9 @@ func (srv *Server) createTeam(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	team, err := srv.teamUC.CreateTeam(r.Context(), domain.Team{
+	err = srv.teamUC.CreateTeam(r.Context(), domain.Team{
 		Name:      req.Name,
-		CreatedBy: r.Context().Value(ClaimsKey{}).(CustomClaims).UserID,
+		CreatedBy: r.Context().Value(ClaimsKey{}).(*CustomClaims).UserID,
 	})
 	if err != nil {
 		srv.sendErr(w, log, err, "something went wrong during creating the team")
@@ -153,12 +153,6 @@ func (srv *Server) createTeam(w http.ResponseWriter, r *http.Request) {
 	resp := Response[TeamResponse]{
 		Error:   false,
 		Message: "The team have been successfully created",
-		Data: TeamResponse{
-			ID:        team.ID,
-			Name:      team.Name,
-			CreatedBy: team.CreatedBy,
-			CreatedAt: team.CreatedAt,
-		},
 	}
 
 	err = srv.writeJSON(w, http.StatusCreated, resp)
@@ -170,7 +164,7 @@ func (srv *Server) createTeam(w http.ResponseWriter, r *http.Request) {
 func (srv *Server) getTeams(w http.ResponseWriter, r *http.Request) {
 	log := pkglog.GetLoggerFromContext(r.Context())
 
-	userID := r.Context().Value(ClaimsKey{}).(CustomClaims).UserID
+	userID := r.Context().Value(ClaimsKey{}).(*CustomClaims).UserID
 
 	teams, err := srv.teamUC.GetTeamsByUserID(r.Context(), userID)
 	if err != nil {
@@ -224,7 +218,7 @@ func (srv *Server) inviteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	adminID := r.Context().Value(ClaimsKey{}).(CustomClaims).UserID
+	adminID := r.Context().Value(ClaimsKey{}).(*CustomClaims).UserID
 
 	err = srv.teamUC.InviteUser(r.Context(), req.UserID, int32(teamID), adminID)
 
@@ -255,10 +249,12 @@ func (srv *Server) createTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	task, err := srv.taskUC.CreateTask(r.Context(), domain.TaskToCreate{
+	createdByID := r.Context().Value(ClaimsKey{}).(*CustomClaims).UserID
+
+	err = srv.taskUC.CreateTask(r.Context(), domain.TaskToCreate{
 		Name:       req.Name,
 		Descr:      req.Descr,
-		CreatedBy:  req.CreatedBy,
+		CreatedBy:  createdByID,
 		TeamID:     req.TeamID,
 		AssigneeID: req.AssigneeID,
 		Status:     req.Status,
@@ -271,18 +267,6 @@ func (srv *Server) createTask(w http.ResponseWriter, r *http.Request) {
 	resp := Response[TaskResponse]{
 		Error:   false,
 		Message: "The task was successfully created",
-		Data: TaskResponse{
-			ID:         task.ID,
-			Name:       task.Name,
-			Descr:      task.Descr,
-			CreatedBy:  task.CreatedBy,
-			TeamID:     task.TeamID,
-			AssigneeID: task.AssigneeID,
-			Status:     task.Status,
-			CreatedAt:  task.CreatedAt,
-			UpdatedAt:  task.UpdatedAt,
-			Comments:   nil,
-		},
 	}
 
 	err = srv.writeJSON(w, http.StatusOK, resp)
@@ -316,9 +300,9 @@ func (srv *Server) updateTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	userID := r.Context().Value(ClaimsKey{}).(CustomClaims).UserID
+	userID := r.Context().Value(ClaimsKey{}).(*CustomClaims).UserID
 
-	task, err := srv.taskUC.UpdateTask(r.Context(), domain.TaskPatch{
+	err = srv.taskUC.UpdateTask(r.Context(), domain.TaskPatch{
 		Name:   req.Name,
 		Descr:  req.Descr,
 		Status: req.Status,
@@ -331,17 +315,6 @@ func (srv *Server) updateTask(w http.ResponseWriter, r *http.Request) {
 	resp := Response[TaskResponse]{
 		Error:   false,
 		Message: "The task was successfully updated",
-		Data: TaskResponse{
-			ID:         task.ID,
-			Name:       task.Name,
-			Descr:      task.Descr,
-			CreatedBy:  task.CreatedBy,
-			TeamID:     task.TeamID,
-			AssigneeID: task.AssigneeID,
-			Status:     task.Status,
-			CreatedAt:  task.CreatedAt,
-			UpdatedAt:  task.UpdatedAt,
-		},
 	}
 	err = srv.writeJSON(w, http.StatusOK, resp)
 	if err != nil {
@@ -455,7 +428,7 @@ func (srv *Server) createComment(w http.ResponseWriter, r *http.Request) {
 
 	taskID := int32(tmp)
 
-	comm, err := srv.taskUC.CreateComment(r.Context(), domain.Comment{
+	err = srv.taskUC.CreateComment(r.Context(), domain.Comment{
 		TaskID:  taskID,
 		UserID:  req.UserID,
 		Comment: req.Comment,
@@ -467,13 +440,6 @@ func (srv *Server) createComment(w http.ResponseWriter, r *http.Request) {
 	resp := Response[Comment]{
 		Error:   false,
 		Message: "The comment was successfully created",
-		Data: Comment{
-			ID:        comm.ID,
-			TaskID:    comm.TaskID,
-			UserID:    comm.UserID,
-			Comment:   comm.Comment,
-			CreatedAt: comm.CreatedAt,
-		},
 	}
 
 	err = srv.writeJSON(w, http.StatusOK, resp)

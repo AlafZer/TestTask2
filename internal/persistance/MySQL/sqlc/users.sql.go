@@ -10,7 +10,16 @@ import (
 )
 
 const createUser = `-- name: CreateUser :exec
-INSERT INTO users (email, password, name) VALUES ($1, $2, $3)
+INSERT INTO users (
+    email,
+    password,
+    name
+)
+VALUES (
+    ?,
+    ?,
+    ?
+)
 `
 
 type CreateUserParams struct {
@@ -25,7 +34,14 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) error {
 }
 
 const getByEmail = `-- name: GetByEmail :one
-SELECT id, email, password, name, created_at FROM users WHERE email = $1
+SELECT
+    id,
+    email,
+    password,
+    name,
+    created_at
+FROM users
+WHERE email = ?
 `
 
 type GetByEmailParams struct {

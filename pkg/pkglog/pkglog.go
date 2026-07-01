@@ -6,5 +6,5 @@ import (
 )
 
 func GetLoggerFromContext(ctx context.Context) slog.Logger {
-	return ctx.Value("log").(slog.Logger)
+	return *ctx.Value("log").(*slog.Logger)
 }

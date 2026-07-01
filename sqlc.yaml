@@ -1,7 +1,7 @@
 version: "2"
 sql:
   - schema: "migrations"
-    engine: "postgresql"
+    engine: "mysql"
     queries: "queries/MySQL"
 
     gen:
