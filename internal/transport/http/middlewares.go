@@ -21,7 +21,6 @@ type CustomClaims struct {
 }
 
 type ClaimsKey struct{}
-type PageKey struct{}
 
 // logger middleware must be placed later than middleware RealIP and early than other user's middlewares
 func (srv *Server) logger(next http.Handler) http.Handler {
@@ -51,7 +50,7 @@ func (srv *Server) paginator(next http.Handler) http.Handler {
 			return
 		}
 
-		r = r.WithContext(context.WithValue(r.Context(), PageKey{}, int32(page)))
+		r = r.WithContext(context.WithValue(r.Context(), "p", int32(page)))
 	})
 }
 
@@ -76,8 +75,6 @@ func (srv *Server) jwtValidation(next http.Handler) http.Handler {
 			return config.CfgHolder.Get().JWT.Secret, nil
 		},
 			jwt.WithExpirationRequired(),
-			jwt.WithIssuer(config.CfgHolder.Get().JWT.Iss),
-			jwt.WithAudience(config.CfgHolder.Get().JWT.Aud),
 			jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
 		)
 

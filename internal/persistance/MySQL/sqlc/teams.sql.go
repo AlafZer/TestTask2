@@ -29,3 +29,21 @@ func (q *Queries) CreateTeam(ctx context.Context, arg CreateTeamParams) (Team, e
 	)
 	return i, err
 }
+
+const isAdmin = `-- name: IsAdmin :one
+SELECT EXISTS (
+    SELECT id, name, created_by, created_at FROM teams WHERE created_by = $1 AND id = $2
+)
+`
+
+type IsAdminParams struct {
+	CreatedBy int32 `db:"created_by" json:"created_by"`
+	ID        int32 `db:"id" json:"id"`
+}
+
+func (q *Queries) IsAdmin(ctx context.Context, arg IsAdminParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, isAdmin, arg.CreatedBy, arg.ID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}

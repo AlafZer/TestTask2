@@ -22,7 +22,7 @@ func (cfg *ConfigHolder) Store(conf *AppConfig) {
 }
 
 type AppConfig struct {
-	Name   string      `yaml:"name" env-default:"AdsService"`
+	Name   string      `yaml:"name" env-default:"service"`
 	IsProd bool        `yaml:"is_prod" env_default:"false"`
 	HTTP   HTTPCfg     `yaml:"http"`
 	JWT    JWTConfig   `yaml:"jwt"`
@@ -38,8 +38,6 @@ type HTTPCfg struct {
 
 type JWTConfig struct {
 	Secret     string        `yaml:"secret"`
-	Aud        string        `yaml:"audience"`
-	Iss        string        `yaml:"issuer"`
 	AccessTTL  time.Duration `yaml:"access_ttl" env-default:"5m"`
 	RefreshTTL time.Duration `yaml:"refresh_ttl" env-default:"720h"`
 }

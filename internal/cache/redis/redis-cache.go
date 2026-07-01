@@ -30,7 +30,7 @@ func NewRedisRepo(client *redis.Client) *RedisRepo {
 	return &RedisRepo{client: client, ttl: config.CfgHolder.Get().Redis.TTL}
 }
 
-func (repo *RedisRepo) Get(ctx context.Context, assigneeID, teamID, page int32, status string) ([]*domain.Task, bool, error) {
+func (repo *RedisRepo) Get(ctx context.Context, assigneeID, teamID, page int32, status string) ([]*domain.TaskWithComments, bool, error) {
 	key := repo.getKeyByAssigneeTeamID(assigneeID, teamID, status, page)
 
 	arr, err := repo.client.Get(ctx, key).Bytes()
@@ -40,7 +40,7 @@ func (repo *RedisRepo) Get(ctx context.Context, assigneeID, teamID, page int32, 
 		return nil, false, err
 	}
 
-	res := make([]*domain.Task, 0)
+	res := make([]*domain.TaskWithComments, 0)
 
 	err = json.Unmarshal(arr, &res)
 	if err != nil {
@@ -50,7 +50,7 @@ func (repo *RedisRepo) Get(ctx context.Context, assigneeID, teamID, page int32, 
 	return res, true, nil
 }
 
-func (repo *RedisRepo) Set(ctx context.Context, assigneeID, teamID, page int32, status string, arr []*domain.Task) error {
+func (repo *RedisRepo) Set(ctx context.Context, assigneeID, teamID, page int32, status string, arr []*domain.TaskWithComments) error {
 
 	key := repo.getKeyByAssigneeTeamID(assigneeID, teamID, status, page)
 
@@ -80,10 +80,47 @@ func (repo *RedisRepo) Delete(ctx context.Context, assigneeID, teamID int32) err
 	return capturedErr
 }
 
+func (repo *RedisRepo) DeleteByTeamID(ctx context.Context, teamID int32) error {
+	keys, err := repo.getKeysByTeamID(ctx, teamID)
+	if err != nil {
+		return err
+	}
+
+	var capturedErr error
+
+	for _, key := range keys {
+		err = repo.client.Del(ctx, key).Err()
+		if err != nil {
+			capturedErr = err
+		}
+	}
+
+	return capturedErr
+}
+
 func (repo *RedisRepo) getKeysByAssigneeTeamID(ctx context.Context, assigneeID, teamID int32) ([]string, error) {
 	var (
 		keys   = make([]string, 0)
 		format = fmt.Sprintf("*:assignee_id=%d:team_id=%d:*", assigneeID, teamID)
+	)
+
+	iter := repo.client.Scan(ctx, 0, format, 100).Iterator()
+
+	for iter.Next(ctx) {
+		keys = append(keys, iter.Val())
+	}
+
+	if err := iter.Err(); err != nil {
+		return nil, err
+	}
+
+	return keys, nil
+}
+
+func (repo *RedisRepo) getKeysByTeamID(ctx context.Context, teamID int32) ([]string, error) {
+	var (
+		keys   = make([]string, 0)
+		format = fmt.Sprintf("*team_id=%d*", teamID)
 	)
 
 	iter := repo.client.Scan(ctx, 0, format, 100).Iterator()

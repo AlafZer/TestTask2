@@ -1,3 +1,4 @@
+-- +goose Up
 CREATE TABLE IF NOT EXISTS users (
     id INT NOT NULL,
     email VARCHAR(320) NOT NULL,
@@ -40,6 +41,8 @@ CREATE TABLE IF NOT EXISTS team_members (
     FOREIGN KEY (user_id) REFERENCES users(id),
     FOREIGN KEY (team_id) REFERENCES teams(id)
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS un_idx_teammb ON team_members (user_id, team_id);
 
 CREATE TABLE IF NOT EXISTS task_history (
     id INT NOT NULL,

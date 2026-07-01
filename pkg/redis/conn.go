@@ -5,7 +5,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/redis/go-redis"
+	"github.com/redis/go-redis/v9"
 )
 
 func ConnectToRedis(ctx context.Context) *redis.Client {

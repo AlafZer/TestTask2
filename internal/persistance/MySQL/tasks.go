@@ -4,7 +4,6 @@ import (
 	"TestTask2/internal/config"
 	"TestTask2/internal/domain"
 	"TestTask2/internal/persistance/MySQL/sqlc"
-	"TestTask2/internal/transport/http"
 	"context"
 	"database/sql"
 	"errors"
@@ -33,11 +32,11 @@ func toNullInt32(value *int32) sql.NullInt32 {
 }
 
 type TaskRepo struct {
-	q sqlc.Queries
+	q *sqlc.Queries
 	l int32
 }
 
-func NewTaskRepo(q sqlc.Queries) *TaskRepo {
+func NewTaskRepo(q *sqlc.Queries) *TaskRepo {
 	return &TaskRepo{q: q, l: config.CfgHolder.Get().MySQL.Limit}
 }
 
@@ -78,7 +77,6 @@ func (tar *TaskRepo) UpdateTask(ctx context.Context, ta domain.TaskPatch, taskID
 	task, err := tar.q.UpdateTask(ctx, sqlc.UpdateTaskParams{
 		Name:   toNullString(ta.Name),
 		Descr:  toNullString(ta.Descr),
-		TeamID: toNullInt32(ta.TeamID),
 		Status: toNullString(ta.Status),
 		TaskID: taskID,
 		UserID: userID,
@@ -101,7 +99,7 @@ func (tar *TaskRepo) UpdateTask(ctx context.Context, ta domain.TaskPatch, taskID
 }
 
 func (tar *TaskRepo) GetTasksWithPagination(ctx context.Context, pag domain.GetTasksPaginate) ([]*domain.Task, error) {
-	page := ctx.Value(http.PageKey{}).(int32)
+	page := ctx.Value("p").(int32)
 	arr, err := tar.q.GetTasks(ctx, sqlc.GetTasksParams{
 		Limit:      tar.l,
 		Offset:     tar.l * (page - 1),
@@ -136,11 +134,11 @@ func (tar *TaskRepo) GetTasksWithPagination(ctx context.Context, pag domain.GetT
 	return tasks, nil
 }
 
-func (tar *TaskRepo) CreateComment(ctx context.Context, user domain.User, taskID int32, comment string) (domain.Comment, error) {
+func (tar *TaskRepo) CreateComment(ctx context.Context, c domain.Comment) (domain.Comment, error) {
 	comm, err := tar.q.CreateComment(ctx, sqlc.CreateCommentParams{
-		TaskID:  taskID,
-		UserID:  user.ID,
-		Comment: comment,
+		TaskID:  c.TaskID,
+		UserID:  c.UserID,
+		Comment: c.Comment,
 	})
 	if err != nil {
 		return domain.Comment{}, err
@@ -210,7 +208,7 @@ func (tar *TaskRepo) CreateEvent(ctx context.Context, task domain.Task, typ stri
 }
 
 func (tar *TaskRepo) GetEvents(ctx context.Context, taskID int32) ([]*domain.TaskEvent, error) {
-	page := ctx.Value(http.PageKey{}).(int32)
+	page := ctx.Value("p").(int32)
 	arr, err := tar.q.GetTaskHistoryByID(ctx, sqlc.GetTaskHistoryByIDParams{
 		TaskID: taskID,
 		Limit:  tar.l,
@@ -243,4 +241,32 @@ func (tar *TaskRepo) GetEvents(ctx context.Context, taskID int32) ([]*domain.Tas
 	}
 
 	return events, err
+}
+
+func (tar *TaskRepo) IsAssigneeOrCreator(ctx context.Context, userID, taskID int32) (bool, error) {
+	return tar.q.IsAssigneeOrCreator(ctx, sqlc.IsAssigneeOrCreatorParams{
+		ID:     taskID,
+		UserID: userID,
+	})
+}
+
+func (tar *TaskRepo) GetTaskByID(ctx context.Context, id int32) (domain.Task, error) {
+	task, err := tar.q.GetTaskByID(ctx, sqlc.GetTaskByIDParams{
+		ID: id,
+	})
+	if err != nil {
+		return domain.Task{}, err
+	}
+
+	return domain.Task{
+		ID:         task.ID,
+		Name:       task.Name,
+		Descr:      task.Descr,
+		CreatedBy:  task.CreatedBy,
+		TeamID:     task.TeamID,
+		AssigneeID: task.AssigneeID,
+		CreatedAt:  task.CreatedAt.Time,
+		UpdatedAt:  task.UpdatedAt.Time,
+		Status:     task.Status,
+	}, nil
 }

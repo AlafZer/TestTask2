@@ -58,6 +58,10 @@ type UserUC struct {
 	refreshRepo RefreshRepository
 }
 
+func NewUserUC(userRepo UserRepository, refreshRepo RefreshRepository) *UserUC {
+	return &UserUC{userRepo: userRepo, refreshRepo: refreshRepo}
+}
+
 func (uc *UserUC) RegisterUser(ctx context.Context, usr domain.UserToCreate) error {
 	log := pkglog.GetLoggerFromContext(ctx)
 
@@ -169,7 +173,6 @@ func (uc *UserUC) generateAccessToken(userID int32, email string) (string, error
 		UserID: userID,
 		Email:  email,
 		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    config.CfgHolder.Get().JWT.Iss,
 			Subject:   strconv.FormatInt(int64(userID), 10),
 			IssuedAt:  jwt.NewNumericDate(now),
 			NotBefore: jwt.NewNumericDate(now),

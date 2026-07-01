@@ -12,13 +12,13 @@ import (
 )
 
 type UserRepo struct {
-	q sqlc.Queries
+	q *sqlc.Queries
 	l int32
 }
 
 const mysqlDuplicateEntryCode uint16 = 1062
 
-func NewUsersRepo(q sqlc.Queries) *UserRepo {
+func NewUsersRepo(q *sqlc.Queries) *UserRepo {
 	return &UserRepo{q: q, l: config.CfgHolder.Get().MySQL.Limit}
 }
 

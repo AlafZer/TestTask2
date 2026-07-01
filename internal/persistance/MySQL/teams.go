@@ -4,7 +4,6 @@ import (
 	"TestTask2/internal/config"
 	"TestTask2/internal/domain"
 	"TestTask2/internal/persistance/MySQL/sqlc"
-	"TestTask2/internal/transport/http"
 	"context"
 	"database/sql"
 	"errors"
@@ -23,11 +22,16 @@ var (
 	ErrTeamsNotFound = errors.New("the user isn't subscribed on any team")
 )
 
-func (tmr *TeamRepo) CreateTeam(ctx context.Context, name string, user domain.User) (domain.Team, error) {
+func (tmr *TeamRepo) CreateTeam(ctx context.Context, t domain.Team) (domain.Team, error) {
 	team, err := tmr.q.CreateTeam(ctx, sqlc.CreateTeamParams{
-		Name:      name,
-		CreatedBy: user.ID,
+		Name:      t.Name,
+		CreatedBy: t.CreatedBy,
 	})
+	if err != nil {
+		return domain.Team{}, err
+	}
+
+	err = tmr.InviteTheUser(ctx, team.ID, t.CreatedBy)
 	if err != nil {
 		return domain.Team{}, err
 	}
@@ -48,7 +52,7 @@ func (tmr *TeamRepo) InviteTheUser(ctx context.Context, teamID, userID int32) er
 }
 
 func (tmr *TeamRepo) GetAllTeamsByUserID(ctx context.Context, id int32) ([]*domain.Team, error) {
-	page := ctx.Value(http.PageKey{}).(int32)
+	page := ctx.Value("p").(int32)
 	arr, err := tmr.q.GetAllTeamsByUserID(ctx, sqlc.GetAllTeamsByUserIDParams{
 		UserID: id,
 		Limit:  tmr.l,
@@ -74,4 +78,40 @@ func (tmr *TeamRepo) GetAllTeamsByUserID(ctx context.Context, id int32) ([]*doma
 	}
 
 	return teams, nil
+}
+
+func (tmr *TeamRepo) IsAdmin(ctx context.Context, teamID, userID int32) (bool, error) {
+	ok, err := tmr.q.IsAdmin(ctx, sqlc.IsAdminParams{
+		CreatedBy: userID,
+		ID:        teamID,
+	})
+	if err != nil {
+		return false, err
+	}
+
+	return ok, nil
+}
+
+func (tmr *TeamRepo) IsMember(ctx context.Context, teamID, userID int32) (bool, error) {
+	ok, err := tmr.q.IsMember(ctx, sqlc.IsMemberParams{
+		TeamID: teamID,
+		UserID: userID,
+	})
+	if err != nil {
+		return false, err
+	}
+
+	return ok, nil
+}
+
+func (tmr *TeamRepo) CheckUserAndAssigneeAreTeammates(ctx context.Context, userID1, userID2, teamID int32) (bool, error) {
+	c, err := tmr.q.CheckUserAndAssigneeAreTeammates(ctx, sqlc.CheckUserAndAssigneeAreTeammatesParams{
+		TeamID:  teamID,
+		UserID1: userID1,
+		UserID2: userID2,
+	})
+	if err != nil {
+		return false, err
+	}
+	return c == 2, nil
 }

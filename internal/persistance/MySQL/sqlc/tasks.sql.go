@@ -45,6 +45,31 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (Task, e
 	return i, err
 }
 
+const getTaskByID = `-- name: GetTaskByID :one
+SELECT id, name, descr, assignee_id, team_id, created_by, status, created_at, updated_at FROM tasks WHERE id = $1
+`
+
+type GetTaskByIDParams struct {
+	ID int32 `db:"id" json:"id"`
+}
+
+func (q *Queries) GetTaskByID(ctx context.Context, arg GetTaskByIDParams) (Task, error) {
+	row := q.db.QueryRowContext(ctx, getTaskByID, arg.ID)
+	var i Task
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Descr,
+		&i.AssigneeID,
+		&i.TeamID,
+		&i.CreatedBy,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getTasks = `-- name: GetTasks :many
 SELECT id, name, descr, assignee_id, team_id, created_by, status, created_at, updated_at
 FROM tasks
@@ -102,20 +127,36 @@ func (q *Queries) GetTasks(ctx context.Context, arg GetTasksParams) ([]Task, err
 	return items, nil
 }
 
+const isAssigneeOrCreator = `-- name: IsAssigneeOrCreator :one
+SELECT EXISTS (
+    SELECT id, name, descr, assignee_id, team_id, created_by, status, created_at, updated_at FROM tasks WHERE id = $1 AND ($2 = assignee_id OR $2 = created_by)
+)
+`
+
+type IsAssigneeOrCreatorParams struct {
+	ID     int32 `db:"id" json:"id"`
+	UserID int32 `db:"user_id" json:"user_id"`
+}
+
+func (q *Queries) IsAssigneeOrCreator(ctx context.Context, arg IsAssigneeOrCreatorParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, isAssigneeOrCreator, arg.ID, arg.UserID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const updateTask = `-- name: UpdateTask :one
 UPDATE tasks
 SET
     name = COALESCE($1, name),
     descr = COALESCE($2, descr),
-    team_id = COALESCE($3, team_id),
-    status = COALESCE($4, status)
-WHERE id = $5 AND (created_by = $6 OR assignee_id = $6) RETURNING id, name, descr, assignee_id, team_id, created_by, status, created_at, updated_at
+    status = COALESCE($3, status)
+WHERE id = $4 AND (created_by = $5 OR assignee_id = $5) RETURNING id, name, descr, assignee_id, team_id, created_by, status, created_at, updated_at
 `
 
 type UpdateTaskParams struct {
 	Name   sql.NullString `db:"name" json:"name"`
 	Descr  sql.NullString `db:"descr" json:"descr"`
-	TeamID sql.NullInt32  `db:"team_id" json:"team_id"`
 	Status sql.NullString `db:"status" json:"status"`
 	TaskID int32          `db:"task_id" json:"task_id"`
 	UserID int32          `db:"user_id" json:"user_id"`
@@ -125,7 +166,6 @@ func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (Task, e
 	row := q.db.QueryRowContext(ctx, updateTask,
 		arg.Name,
 		arg.Descr,
-		arg.TeamID,
 		arg.Status,
 		arg.TaskID,
 		arg.UserID,

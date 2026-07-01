@@ -62,7 +62,7 @@ func (srv *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tokens, err := srv.userUC.LoggingUser(r.Context(), domain.UnauthorizedUser{
+	tokens, err := srv.userUC.LoginUser(r.Context(), domain.UnauthorizedUser{
 		Email:    req.Email,
 		Password: req.Password,
 	})
@@ -224,7 +224,9 @@ func (srv *Server) inviteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err = srv.teamUC.InviteUser(r.Context(), req.UserID, int32(teamID))
+	adminID := r.Context().Value(ClaimsKey{}).(CustomClaims).UserID
+
+	err = srv.teamUC.InviteUser(r.Context(), req.UserID, int32(teamID), adminID)
 
 	resp := Response[struct{}]{
 		Error:   false,
@@ -317,11 +319,9 @@ func (srv *Server) updateTask(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(ClaimsKey{}).(CustomClaims).UserID
 
 	task, err := srv.taskUC.UpdateTask(r.Context(), domain.TaskPatch{
-		Name:       req.Name,
-		Descr:      req.Descr,
-		AssigneeID: req.AssigneeID,
-		TeamID:     req.TeamID,
-		Status:     req.Status,
+		Name:   req.Name,
+		Descr:  req.Descr,
+		Status: req.Status,
 	}, int32(taskID), userID)
 	if err != nil {
 		srv.sendErr(w, log, err, "Something went wrong during updating the task")

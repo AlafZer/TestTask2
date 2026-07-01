@@ -51,18 +51,14 @@ type Task struct {
 }
 
 type TaskPatch struct {
-	Name       *string
-	Descr      *string
-	AssigneeID *int32
-	TeamID     *int32
-	Status     *string
+	Name   *string
+	Descr  *string
+	Status *string
 }
 
 func (p TaskPatch) IsEmpty() bool {
 	return p.Name == nil &&
 		p.Descr == nil &&
-		p.AssigneeID == nil &&
-		p.TeamID == nil &&
 		p.Status == nil
 }
 

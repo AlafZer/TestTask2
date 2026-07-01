@@ -14,7 +14,7 @@ const checkUserAndAssigneeAreTeammates = `-- name: CheckUserAndAssigneeAreTeamma
 WITH CTE_teammates AS (
     SELECT user_id FROM team_members WHERE team_id = $1 AND user_id IN ($2, $3)
 )
-SELECT COUNT(user_id) FROM CTE_teammates
+SELECT COUNT(*) FROM CTE_teammates
 `
 
 type CheckUserAndAssigneeAreTeammatesParams struct {
@@ -88,4 +88,22 @@ type InviteTheUserParams struct {
 func (q *Queries) InviteTheUser(ctx context.Context, arg InviteTheUserParams) error {
 	_, err := q.db.ExecContext(ctx, inviteTheUser, arg.UserID, arg.TeamID)
 	return err
+}
+
+const isMember = `-- name: IsMember :one
+SELECT EXISTS (
+    SELECT user_id, team_id FROM team_members WHERE user_id = $1 AND team_id = $2
+)
+`
+
+type IsMemberParams struct {
+	UserID int32 `db:"user_id" json:"user_id"`
+	TeamID int32 `db:"team_id" json:"team_id"`
+}
+
+func (q *Queries) IsMember(ctx context.Context, arg IsMemberParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, isMember, arg.UserID, arg.TeamID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }

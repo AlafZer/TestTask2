@@ -20,7 +20,7 @@ type TaskUC interface {
 type TeamUC interface {
 	CreateTeam(ctx context.Context, team domain.Team) (domain.Team, error)
 	GetTeamsByUserID(ctx context.Context, userID int32) ([]*domain.Team, error)
-	InviteUser(ctx context.Context, userID, teamID int32) error
+	InviteUser(ctx context.Context, userID, teamID, adminID int32) error
 }
 
 type UserUC interface {

@@ -1,0 +1,16 @@
+version: "2"
+sql:
+  - schema: "migrations"
+    engine: "postgresql"
+    queries: "queries/MySQL"
+
+    gen:
+      go:
+        package: "sqlc"
+        out: "internal/persistance/MySQL/sqlc"
+        sql_package: "database/sql"
+        emit_json_tags: true
+        emit_db_tags: true
+        emit_empty_slices: true
+        emit_pointers_for_null_types: true
+        query_parameter_limit: 0
